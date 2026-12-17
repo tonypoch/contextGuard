@@ -1,0 +1,3 @@
+# Enforce with a GitHub ruleset requiring code-owner approval.
+# This file alone does not prevent merges or workflow modification.
+* @tonypoch

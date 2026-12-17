@@ -33,7 +33,7 @@
 
 Перед публикацией на GitHub администратор должен включить **Settings → Security → Code security → Secret scanning / Push protection** и **Private vulnerability reporting**, если они доступны. После настройки remote запустите CI и проверьте его результат; локальная проверка YAML не подтверждает успешный GitHub Actions run. Защитите основную ветку: запрет force-push, обязательный review изменений workflow и обязательные проверки CI. До включения private reporting используйте ограничения из `SECURITY.md`.
 
-CI выполняет недоверенные PR только на временных GitHub-hosted runners без секретов, с read-only токеном и без сохранения checkout credentials. Не переносите его на self-hosted runner и не заменяйте событие на `pull_request_target`. Actions закреплены по SHA, Gitleaks — по версии и SHA-256; Semgrep закреплён по версии, но его registry rules и транзитивные Python-зависимости не являются полностью зафиксированным supply-chain snapshot.
+CI выполняет недоверенные PR только на временных GitHub-hosted runners без секретов, с read-only токеном и без сохранения checkout credentials. Не переносите его на self-hosted runner и не заменяйте событие на `pull_request_target`. Actions закреплены по SHA, контейнер Gitleaks — по digest; Semgrep закреплён по версии, но его registry rules и транзитивные Python-зависимости не являются полностью зафиксированным supply-chain snapshot.
 
 ## Установка
 
