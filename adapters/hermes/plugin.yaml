@@ -1,0 +1,3 @@
+name: sensitive-file-guard
+version: 1.0.0
+description: ContextGuard protects sensitive files and filters prompt injection.

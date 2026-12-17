@@ -1,0 +1,7 @@
+# Local deployment pins (machine-specific Node path, see README)
+adapters/hermes/node-path
+
+__pycache__/
+*.pyc
+node_modules/
+*.log
