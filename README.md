@@ -16,7 +16,7 @@ This is not a sandbox. Checks cover only calls delivered to the hook, recognized
 
 ### Compatibility and limitations
 
-No verified host versions are claimed for this release yet: the API requirements below do not mean a particular version has been tested. Verify integration in your environment and after host upgrades.
+Native verification in isolated containers covered Claude Code **2.1.348**, Pi **1.10.0** (both with Node.js **24.24.0**), and Hermes from tag **v1.0.6**, commit `adeacc77faed724d112379f8326e1b2f22915a6b` (Python **3.14.10**). Checks used actual CLIs and hook loaders, empty user settings, synthetic files, and local mock inference and classifier servers, without external inference. Verified behavior includes file blocking, redaction before the next model request, thresholds, and disabling the classifier while retaining file protection. This does not evaluate decision-model accuracy or guarantee coverage of every tool; other hosts have adapter-contract coverage, not a new native verification claim.
 
 | Host | API or version requirement | Reload behavior and coverage limits |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ No verified host versions are claimed for this release yet: the API requirements
 | Codex | Hooks support and `features.hooks` | Hooks reload policy on the next call; tool coverage depends on the version and execution mode. Result replacement is unavailable. |
 | Google Antigravity | Hooks; result replacement requires CLI >= 1.5.22 / App >= 2.38.0 | Hooks reload policy on the next call; coverage is limited to events emitted by the host. |
 | OpenCode | OpenCode 1.x plugin API: `chat.message`, `tool.execute.before`, `tool.execute.after` | Restart OpenCode after guard policy changes. Binary blocks are not classified. |
-| Hermes Agent | `transform_tool_result` and `terminal_backends.workspace_paths` | Restart after changing plugin registration or `node-path`; guard policy reloads on the next call. Coverage is limited to host events. |
+| Hermes Agent | `transform_tool_result`, `terminal_backends.workspace_paths`, and the plugin's `tools.override` permission | Restart after changing plugin registration, permissions, or `node-path`; guard policy reloads on the next call. Coverage is limited to host events. |
 
 ## Release 0.1.0 checks
 
@@ -118,6 +118,18 @@ printf '%s\n' /usr/local/bin/node > /opt/context-guard/adapters/hermes/node-path
 mkdir -p "${HERMES_HOME:-$HOME/.hermes}/plugins"
 ln -s /opt/context-guard/adapters/hermes "${HERMES_HOME:-$HOME/.hermes}/plugins/sensitive-file-guard"
 hermes plugins enable sensitive-file-guard
+```
+
+Grant the trusted plugin the `tools.override` capability: it is required to register `transform_tool_result`, not only to replace tools. In Hermes v1.0.6, the redaction hook is not registered without this permission. For manual setup, merge the following fragment into the user's `config.yaml`, preserving other plugins and keys:
+
+```yaml
+plugins:
+  enabled:
+    - sensitive-file-guard
+  entries:
+    sensitive-file-guard:
+      granted_capabilities:
+        - tools.override
 ```
 
 Restart Hermes. The host must provide [`transform_tool_result`](https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks#transform_tool_result) and `terminal_backends.workspace_paths`, which the adapter uses to resolve the task workspace. `node-path` is read when the plugin loads and must contain an absolute path to a trusted Node.js executable. Missing or invalid pins block tool calls. `PATH` lookup and `SENSITIVE_FILE_GUARD_NODE` are no longer supported. Do not allow working projects to modify the plugin directory, `node-path`, or the selected executable.
