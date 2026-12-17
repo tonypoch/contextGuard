@@ -60,15 +60,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Install Gitleaks
-        run: |
-          curl --fail --location --silent --show-error --output /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz
-          echo '9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  /tmp/gitleaks.tar.gz' | sha256sum --check
-          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
       - name: Scan Git history
+        shell: bash
+        env:
+          # Gitleaks v8.30.1; update the digest deliberately, not a mutable tag.
+          GITLEAKS_IMAGE: zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
         run: |
           printf '[extend]\nuseDefault = true\n' > /tmp/gitleaks.toml
-          git clone --mirror --no-local "$GITHUB_WORKSPACE" /tmp/context-guard-history.git
+          git init --bare --quiet /tmp/context-guard-history.git
+          git -C /tmp/context-guard-history.git fetch --quiet --no-tags "$GITHUB_WORKSPACE" '+refs/*:refs/*'
           git -C /tmp/context-guard-history.git config core.attributesFile /dev/null
-          cd /tmp
-          /tmp/gitleaks git /tmp/context-guard-history.git --config /tmp/gitleaks.toml --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --log-opts='--all --diff-merges=first-parent' --redact --exit-code 1
+          docker run --rm --user "$(id -u):$(id -g)" --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            -v /tmp/context-guard-history.git:/repo:ro -v /tmp/gitleaks.toml:/policy.toml:ro \
+            -w /tmp "$GITLEAKS_IMAGE" git /repo --config /policy.toml \
+            --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow \
+            --log-opts='--all --diff-merges=first-parent' --redact --exit-code 1

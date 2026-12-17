@@ -33,7 +33,7 @@ From a clean checkout without developer settings, run `npm test`, `python3 -B te
 
 Before publishing on GitHub, an administrator must enable **Settings -> Security -> Code security -> Secret scanning / Push protection** and **Private vulnerability reporting**, where available. After configuring the remote, run CI and check its result; local YAML validation does not establish a successful GitHub Actions run. Protect the default branch against force-pushes, require review of workflow changes, and require CI checks. Until private reporting is enabled, follow the limitations in `SECURITY.md`.
 
-CI runs untrusted PRs only on ephemeral GitHub-hosted runners, without secrets, with a read-only token and no persisted checkout credentials. Do not move it to a self-hosted runner or switch to `pull_request_target`. Actions are pinned by SHA and Gitleaks by version and SHA-256; Semgrep is version-pinned, but its registry rules and transitive Python dependencies are not a fully locked supply-chain snapshot.
+CI runs untrusted PRs only on ephemeral GitHub-hosted runners, without secrets, with a read-only token and no persisted checkout credentials. Do not move it to a self-hosted runner or switch to `pull_request_target`. Actions are pinned by SHA and the Gitleaks container by digest; Semgrep is version-pinned, but its registry rules and transitive Python dependencies are not a fully locked supply-chain snapshot.
 
 ## Installation
 
