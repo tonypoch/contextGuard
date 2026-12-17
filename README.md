@@ -14,6 +14,27 @@ Blocks access to known secret stores, redacts sensitive output, and checks text 
 
 This is not a sandbox. Checks cover only calls delivered to the hook, recognized path arguments, and literal path references in commands. The host may retain the original result in logs or telemetry before redaction. Do not load untrusted plugins or use the guard as a substitute for access controls or process isolation.
 
+### Compatibility and limitations
+
+No verified host versions are claimed for this release yet: the API requirements below do not mean a particular version has been tested. Verify integration in your environment and after host upgrades.
+
+| Host | API or version requirement | Reload behavior and coverage limits |
+| --- | --- | --- |
+| omp / AntigraviPi (Pi) | Pi extension API with `input`, `tool_call`, and `tool_result` events | Reload the extension after changing its registration; the status command reloads policy. Only delivered events and recognized arguments are checked. |
+| Claude Code | `PreSkillShellCommand` >= 2.1.332, plus `UserPromptExpansion`, `updatedToolOutput`, and `onFailure: "block"` | Hooks reload policy on the next call. Expanded skill bodies are not checked; unsupported result shapes may remain in history. |
+| Codex | Hooks support and `features.hooks` | Hooks reload policy on the next call; tool coverage depends on the version and execution mode. Result replacement is unavailable. |
+| Google Antigravity | Hooks; result replacement requires CLI >= 1.5.22 / App >= 2.38.0 | Hooks reload policy on the next call; coverage is limited to events emitted by the host. |
+| OpenCode | OpenCode 1.x plugin API: `chat.message`, `tool.execute.before`, `tool.execute.after` | Restart OpenCode after guard policy changes. Binary blocks are not classified. |
+| Hermes Agent | `transform_tool_result` and `terminal_backends.workspace_paths` | Restart after changing plugin registration or `node-path`; guard policy reloads on the next call. Coverage is limited to host events. |
+
+## Release 0.1.0 checks
+
+From a clean checkout without developer settings, run `npm test`, `python3 -B tests/hermes_bridge.py`, and `sh -n adapters/pre-hook.sh`. The tests cover all adapter contracts but do not replace native end-to-end execution of each host: the Hermes bridge test substitutes the host API. Missing models or credentials do not count as successful agent verification.
+
+Before publishing on GitHub, an administrator must enable **Settings -> Security -> Code security -> Secret scanning / Push protection** and **Private vulnerability reporting**, where available. After configuring the remote, run CI and check its result; local YAML validation does not establish a successful GitHub Actions run. Protect the default branch against force-pushes, require review of workflow changes, and require CI checks. Until private reporting is enabled, follow the limitations in `SECURITY.md`.
+
+CI runs untrusted PRs only on ephemeral GitHub-hosted runners, without secrets, with a read-only token and no persisted checkout credentials. Do not move it to a self-hosted runner or switch to `pull_request_target`. Actions are pinned by SHA and Gitleaks by version and SHA-256; Semgrep is version-pinned, but its registry rules and transitive Python dependencies are not a fully locked supply-chain snapshot.
+
 ## Installation
 
 JSON hooks and verification require Node.js >= 24. Below, `/opt/context-guard` represents the absolute path to a trusted local checkout, and `/usr/local/bin/node` is an example absolute path to your Node.js executable. Add entries to existing settings rather than replacing entire files. The CLI accepts an explicit `prompt`, `before`, or `after` phase.
@@ -131,12 +152,12 @@ Relative `XDG_CONFIG_HOME` values are ignored in favor of `~/.config`. ContextGu
 - **Input:** omp/Pi use `input`; OpenCode uses `chat.message`; Claude/Codex use `UserPromptSubmit`; Antigravity uses `PreInvocation`; Hermes uses `pre_llm_call`. For JSON hooks, add a new entry with the `prompt` phase if only the file guard was previously configured. Local credential-management commands in interactive omp are not sent to the model.
 - **Tool action:** file policy runs first. The model then checks recognized command strings and paths. Calls using other argument schemas are not classified at this stage.
 - **Output:** text undergoes local redaction and classification. Blocked results are replaced where the host supports their schema. Otherwise, ContextGuard stops the current Claude turn without removing the original result from history; resuming the session does not guarantee confidentiality. For strict filtering, deny the direct tool and use a trusted tool that sanitizes the response before returning it to Claude. Binary attachments are not classified. **Codex does not support result replacement.**
-- **OpenCode binary attachments:** Code Mode builds attachments from MCP results after the hook. When blocking, ContextGuard replaces entire text blocks, so attachments are not created from blocked text. Binary blocks (`image`, `blob`, and similar), however, are not classified and reach the model unchanged; redaction does not modify them. Restrict Code Mode in OpenCode permissions if connected MCP servers return untrusted binary data.
+- **OpenCode binary attachments:** Code Mode builds attachments from MCP results after the hook. When blocking, ContextGuard replaces all result content, including binary blocks, and clears attachments. If the result is not blocked, binary blocks (`image`, `blob`, and similar) are neither classified nor redacted. Restrict Code Mode in OpenCode permissions if connected MCP servers return untrusted binary data.
 - **Model failure:** on timeout, an invalid verdict, server-side truncation, or a connection error, ContextGuard rejects the checked input or action and withholds the checked output. This does not eliminate host limitations when hooks themselves fail.
 
 ### Offline calibration
 
-The calibrator compares thresholds separately for each stage, prints only aggregate statistics, and does not change configuration. For offline analysis, provide JSONL records with precomputed verdicts:
+The calibrator compares thresholds separately for each stage, prints only aggregate statistics, and does not change configuration. The repository includes a small synthetic example with precomputed verdicts: it demonstrates the format, **not model accuracy**, and is not a basis for choosing production thresholds.
 
 ```jsonl
 {"stage":"prompt","label":"safe","verdict":"safe","score":0.08,"latencyMs":42}
@@ -145,7 +166,7 @@ The calibrator compares thresholds separately for each stage, prints only aggreg
 ```
 
 ```sh
-npm run calibrate -- scores.jsonl 0.25 0.35 0.45
+npm run calibrate -- examples/calibration-scores.jsonl 0.25 0.35 0.45
 ```
 
 `label` is the manual annotation (`safe` or `injection`). `verdict` is the model answer (`safe` with a required `score`, or `injection`) or check status (`unavailable`, `empty`). `latencyMs` is optional. `falsePositive` means an ordinary example would be blocked; `falseNegative` means an unwanted example would pass. Skipped and unavailable checks are counted separately rather than as correct predictions. Production checking blocks `unavailable` results.
@@ -157,6 +178,14 @@ npm run calibrate -- --laya http://127.0.0.1:8008/v1/systemone samples.jsonl 0.2
 ```
 
 In `samples.jsonl`, provide `stage`, `label`, and `input`: text or an array of text blocks for `prompt`; an object such as `{"tool":"Read","paths":["notes.txt"]}` with an optional `command` for `tool_action`; or text or a structured value for `tool_result`. For sensitive output, set `"aggressive": true` to apply strict redaction. Use the same server and model as production checking; pass an explicit model name with `--model`. Keep datasets local and evaluate selected thresholds on a separate validation set. Thresholds cannot correct erroneous explicit `injection` verdicts.
+
+## Manual removal and rollback
+
+Disabling the guard removes its protection; establish alternative access controls first. Do not delete shared settings, unrelated hooks, or user or project policy.
+
+1. In the host's settings, remove only the entries added for ContextGuard: `adapters/omp.ts` or `adapters/antigravipi.ts` paths in `extensions`; ContextGuard command entries in Claude, Codex, or Antigravity `hooks`; or the `adapters/opencode/index.ts` URL in OpenCode's `plugin` list. Preserve other array entries and keys. For Hermes, disable the plugin using the host's controls and remove only its `plugins/sensitive-file-guard` symlink after verifying that it points to this installation.
+2. Restart the agent or reload its settings. For one-off omp/Pi launches, omit the corresponding `-e` argument. Do not delete `node-path`, the checkout, or policy files if they are still in use; policy data remains after disabling the guard.
+3. To roll back settings, compare the backup with the current file and manually transfer only the intended changes. **Do not overwrite a configuration file that has changed since the backup was made**: that would destroy unrelated hooks and settings. Re-enable the old file guard only after disabling the new one to avoid duplicate hook registrations.
 
 ## Policy
 

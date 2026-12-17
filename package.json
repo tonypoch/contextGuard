@@ -1,6 +1,8 @@
 {
   "name": "context-guard",
-  "version": "1.0.0",
+  "version": "0.1.0",
+  "description": "Sensitive-file and prompt-injection guard adapters for coding agents",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },
