@@ -1,3 +1,5 @@
 name: sensitive-file-guard
-version: 1.0.0
+version: 0.1.0
+capabilities:
+  - tools.override
 description: ContextGuard protects sensitive files and filters prompt injection.
